@@ -81,12 +81,6 @@ class Getpriceindex extends \Autocompleteplus\Autosuggest\Controller\Products
 
     public function isValid($uuid, $authKey)
     {
-        if ($this->apiHelper->getApiUUID() == $uuid
-            && $this->apiHelper->getApiAuthenticationKey() == $authKey
-        ) {
-            return true;
-        }
-
-        return false;
+        return $this->apiHelper->isValidRequest($uuid, $authKey);
     }
 }

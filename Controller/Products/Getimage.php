@@ -58,7 +58,7 @@ class Getimage extends \Autocompleteplus\Autosuggest\Controller\Products
         $imageId = $this->getRequest()->getParam('image_id');
         $resize_to_width = $this->getRequest()->getParam('resize_to_width', 500);
 
-        if ($this->apiHelper->getApiAuthenticationKey() != $authKey) {
+        if (!$this->apiHelper->isAuthorized($authKey)) {
             $responseData = ['status' => 'error: Authentication failed'];
         } else {
             $product = $this->get_product($storeId, $productId);

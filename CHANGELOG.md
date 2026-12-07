@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## [4.91.55] - 2026-12-07 19:00:00
+### Security
+- Require the store's Fast Simon key on catalog and category exports
+- Remove unused unauthenticated endpoints
+- Compare keys in constant time and refuse an empty stored key
+### Fixed
+- Keep the stored credentials when a reinstall response carries none
+- Send a product deleted in Magento as removed in incremental and by-id updates, so it leaves search
+
 ## [4.91.54] - 2026-10-18 10:00:00
 ### Fixed
 - Read stock and salability from Magento's multi-source inventory when a website sells from a stock other than the Default Stock, so products stocked only outside the Default source no longer reach Fast Simon as out of stock

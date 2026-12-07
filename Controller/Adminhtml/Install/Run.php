@@ -37,18 +37,18 @@ class Run extends \Autocompleteplus\Autosuggest\Controller\Adminhtml\Install
         $apiRequest = $this->api;
         $apiRequest->setUrl($apiRequest->getApiEndpoint() . '/install');
         $apiRequest->setRequestType(\Laminas\Http\Request::METHOD_POST);
+        // No stored uuid or key: on a copy of production's database (a staging clone), they would prove
+        // production's group and move it to this copy's URL. The setup patch sends them instead.
         $response = $apiRequest->buildRequest($params);
 
         if ($responseData = json_decode($response->getBody())) {
-            if (!$responseData->uuid || strlen($responseData->uuid) > 50) {
+            if (!$this->api->applyInstallResponse($responseData)) {
                 $this->api->sendError('Adminhtml/Install/Run | Could not get license string. responseData=' . json_encode($responseData));
                 $this->messageManager->addError(__('Something went wrong when trying to install Fast Simon'));
                 $result->setPath('adminhtml/dashboard/index');
                 return $result;
             }
 
-            $this->api->setApiUUID($responseData->uuid);
-            $this->api->setApiAuthenticationKey($responseData->authentication_key);
             $this->messageManager->addSuccess(__('Fast Simon successfully installed!'));
         } else {
             $this->api->sendError('Adminhtml/Install/Run | Invalid response. responseBody=' . json_encode($response->getBody()));

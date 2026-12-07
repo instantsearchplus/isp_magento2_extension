@@ -58,7 +58,10 @@ class Batches extends \Magento\Framework\App\Helper\AbstractHelper
      */
     protected $batchCollectionFactory;
 
-    protected $productModel;
+    /**
+     * @var \Magento\Catalog\Model\ProductFactory
+     */
+    protected $productFactory;
 
     protected $batchModel;
 
@@ -82,7 +85,7 @@ class Batches extends \Magento\Framework\App\Helper\AbstractHelper
         \Magento\Store\Model\StoreManagerInterface $storeManager,
         \Psr\Log\LoggerInterface $logger,
         \Autocompleteplus\Autosuggest\Model\ResourceModel\Batch\CollectionFactory $batchCollectionFactory,
-        \Magento\Catalog\Model\Product $productModel,
+        \Magento\Catalog\Model\ProductFactory $productFactory,
         \Magento\Framework\App\ResourceConnection $resourceConnection,
         \Magento\Framework\Stdlib\DateTime\DateTime $date,
         \Autocompleteplus\Autosuggest\Model\Batch $batchModel
@@ -91,7 +94,7 @@ class Batches extends \Magento\Framework\App\Helper\AbstractHelper
         $this->configurable = $configurable;
         $this->logger = $logger;
         $this->batchCollectionFactory = $batchCollectionFactory;
-        $this->productModel = $productModel;
+        $this->productFactory = $productFactory;
         $this->batchModel = $batchModel;
         $this->_resourceConnection = $resourceConnection;
         $this->_storeManager = $storeManager;
@@ -120,7 +123,7 @@ class Batches extends \Magento\Framework\App\Helper\AbstractHelper
         try {
             try {
                 if (!$product) {
-                    $product = $this->productModel->load($productId);
+                    $product = $this->productFactory->create()->load($productId);
                 }
 
                 $productStores = ($storeId == 0 && method_exists($product, 'getStoreIds')) ? $product->getStoreIds() : [$storeId];
@@ -176,7 +179,7 @@ class Batches extends \Magento\Framework\App\Helper\AbstractHelper
     {
         try {
             if (!$product) {
-                $product = $this->productModel->load($productId);
+                $product = $this->productFactory->create()->load($productId);
             }
 
             $productStores = ($storeId == 0 && method_exists($product, 'getStoreIds')) ?

@@ -156,38 +156,4 @@ class Pusher extends \Magento\Framework\Model\AbstractModel implements PusherInt
         $this->setData(self::SENT, $sent);
         return $this;
     }
-
-    public function isProcessing()
-    {
-        return ($this->getSent() == 1);
-    }
-
-    public function isSent()
-    {
-        return ($this->getSent() == 2);
-    }
-
-    public function getNext()
-    {
-        $pushCollection = $this->getCollection();
-        $pushCollection->addFieldToFilter('sent', 0);
-
-        $pushCollection->getSelect()->limit(1);
-        return $pushCollection->getLastItem();
-    }
-
-    public function getAbsoluteUrl()
-    {
-        $storeUrl = $this->scopeConfig->getValue(
-            'web/unsecure/base_url',
-            ScopeInterface::SCOPE_STORE
-        );
-
-        if (stripos($storeUrl, 'index.php') !== false) {
-            $storeUrl .= '/autocompleteplus/products/pushbulk/pushid/' . $this->getId();
-        } else {
-            $storeUrl .= '/index.php/autocompleteplus/products/pushbulk/pushid/' . $this->getId();
-        }
-        return $storeUrl;
-    }
 }

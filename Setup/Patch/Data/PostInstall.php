@@ -85,26 +85,20 @@ class PostInstall implements DataPatchInterface
             'multistore' => json_encode($this->helper->getMultiStoreData())
         ];
 
-        $uuid = $this->api->getApiUUID();
-
-        if (!empty($uuid)) {
-            $params['uuid'] = $uuid;
-        }
+        $credentials = $this->api->installCredentials();
 
         $this->api->setUrl($this->api->getApiEndpoint() . '/install');
         $this->api->setRequestType(\Laminas\Http\Request::METHOD_POST);
 
         try {
-            $response = $this->api->buildRequest($params);
+            $response = $this->api->buildRequest($params + $credentials);
 
             $responseData = json_decode($response->getBody());
 
-            if ($responseData) {
-                $this->api->setApiUUID($responseData->uuid);
-                $this->api->setApiAuthenticationKey($responseData->authentication_key);
-            } else {
+            if (!$this->api->applyInstallResponse($responseData)) {
                 $this->api->sendError('Patch/Data/PostInstall | Invalid response. responseData=' . json_encode($responseData) . ' | StatusCode=' . $response->getStatusCode()
-                    . ' | ReasonPhrase=' . $response->getReasonPhrase() . ' | params=' . json_encode($params));
+                    . ' | ReasonPhrase=' . $response->getReasonPhrase() . ' | params=' . json_encode($params)
+                    . ' | uuid_sent=' . json_encode(isset($credentials['uuid'])) . ' | key_sent=' . json_encode(isset($credentials['key'])));
             }
 
         } catch (\Exception $e) {

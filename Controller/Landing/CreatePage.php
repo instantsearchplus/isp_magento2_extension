@@ -64,7 +64,7 @@ class CreatePage extends \Autocompleteplus\Autosuggest\Controller\Landing
 
         $slug = $request->getParam('slug');
         $title = $request->getParam('title', '');
-        $is_serp = $request->getParam('is_serp', '0');
+        $is_serp = (int)(bool)$request->getParam('is_serp', 0);
 
         if (!$slug && (!$data || count($data) == 0)) {
             $response = [
@@ -72,6 +72,12 @@ class CreatePage extends \Autocompleteplus\Autosuggest\Controller\Landing
                 'error' => 'no slug found'
             ];
             $result->setData($response);
+            return $result;
+        }
+
+        if ($slug && !is_string($slug)) {
+            // An array (`slug[]=`) cannot key the page list below.
+            $result->setData(['success' => false, 'error' => 'slug is not valid']);
             return $result;
         }
 
@@ -88,6 +94,19 @@ class CreatePage extends \Autocompleteplus\Autosuggest\Controller\Landing
     }
 
     /**
+     * Whether a slug is a URL path a landing page can use: lowercase letters, digits, `_`, `-` and `/`,
+     * starting with a letter or digit, at most 50 characters.
+     *
+     * @param mixed $slug
+     * @return bool
+     */
+    public static function validSlug($slug): bool
+    {
+        return (is_string($slug) || is_int($slug))
+            && preg_match('/^[a-z0-9][a-z0-9_\/-]{0,49}$/D', (string)$slug) === 1;
+    }
+
+    /**
      * @param $title
      * @param $request
      * @param $slug
@@ -97,7 +116,7 @@ class CreatePage extends \Autocompleteplus\Autosuggest\Controller\Landing
      */
     protected function createSinglePage($title, $response, $slug, $storeId, $is_serp)
     {
-        if (strlen($slug) > 50) {
+        if (!self::validSlug($slug)) {
             $response[$slug] = [
                 'success' => false,
                 'error' => 'slug is not valid'

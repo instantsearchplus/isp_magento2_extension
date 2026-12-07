@@ -31,7 +31,7 @@ class Setispgroup extends \Autocompleteplus\Autosuggest\Controller\Products
         $newAuthKey = $this->getRequest()->getParam('new_authentication_key');
         $newUuid = $this->getRequest()->getParam('new_uuid');
 
-        if ($this->apiHelper->getApiAuthenticationKey() != $authKey) {
+        if (!$this->apiHelper->isAuthorized($authKey)) {
             $responseData = ['status' => 'error: Authentication failed'];
         }
         else{

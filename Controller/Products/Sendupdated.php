@@ -38,6 +38,11 @@ class Sendupdated extends \Autocompleteplus\Autosuggest\Controller\Products
     protected $response;
 
     /**
+     * @var \Autocompleteplus\Autosuggest\Helper\Api
+     */
+    protected $apiHelper;
+
+    /**
      * Sendupdated constructor.
      *
      * @param \Magento\Framework\App\Action\Context                      $context
@@ -47,9 +52,11 @@ class Sendupdated extends \Autocompleteplus\Autosuggest\Controller\Products
     public function __construct(
         \Magento\Framework\App\Action\Context $context,
         \Autocompleteplus\Autosuggest\Helper\Product\Xml\Generator $xmlGenerator,
-        \Magento\Framework\Stdlib\DateTime\DateTime $date
+        \Magento\Framework\Stdlib\DateTime\DateTime $date,
+        \Autocompleteplus\Autosuggest\Helper\Api $apiHelper
     ) {
         $this->xmlGenerator = $xmlGenerator;
+        $this->apiHelper = $apiHelper;
         $this->date = $date;
         $this->response = $context->getResponse();
         parent::__construct($context);
@@ -58,11 +65,15 @@ class Sendupdated extends \Autocompleteplus\Autosuggest\Controller\Products
     /**
      * Method execute
      *
-     * @return void
+     * @return \Magento\Framework\App\ResponseInterface|void
      */
     public function execute()
     {
-        $count = $this->getRequest()->getParam('count', 100);
+        if ($refusal = $this->refuseUnauthorized($this->apiHelper)) {
+            return $refusal;
+        }
+
+        $count = self::clampCount($this->getRequest()->getParam('count', 100));
         $storeId = $this->getRequest()->getParam('store_id', 1);
         $from = $this->getRequest()->getParam('from');
         $to = $this->getRequest()->getParam('to', false);

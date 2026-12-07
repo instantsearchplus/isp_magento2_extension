@@ -33,6 +33,11 @@ class Send extends \Autocompleteplus\Autosuggest\Controller\Products
     protected $response;
 
     /**
+     * @var \Autocompleteplus\Autosuggest\Helper\Api
+     */
+    protected $apiHelper;
+
+    /**
      * Send constructor.
      *
      * @param \Magento\Framework\App\Action\Context                      $context
@@ -40,9 +45,11 @@ class Send extends \Autocompleteplus\Autosuggest\Controller\Products
      */
     public function __construct(
         \Magento\Framework\App\Action\Context $context,
-        \Autocompleteplus\Autosuggest\Helper\Product\Xml\Generator $xmlGenerator
+        \Autocompleteplus\Autosuggest\Helper\Product\Xml\Generator $xmlGenerator,
+        \Autocompleteplus\Autosuggest\Helper\Api $apiHelper
     ) {
         $this->xmlGenerator = $xmlGenerator;
+        $this->apiHelper = $apiHelper;
         $this->response = $context->getResponse();
         parent::__construct($context);
     }
@@ -50,12 +57,16 @@ class Send extends \Autocompleteplus\Autosuggest\Controller\Products
     /**
      * Method execute
      *
-     * @return void
+     * @return \Magento\Framework\App\ResponseInterface|void
      */
     public function execute()
     {
+        if ($refusal = $this->refuseUnauthorized($this->apiHelper)) {
+            return $refusal;
+        }
+
         $offset = $this->getRequest()->getParam('offset', 0);
-        $count = $this->getRequest()->getParam('count', 100);
+        $count = self::clampCount($this->getRequest()->getParam('count', 100));
         $storeId = $this->getRequest()->getParam('store', 1);
         $orders = $this->getRequest()->getParam('orders', false);
         $interval = $this->getRequest()->getParam('month_interval', 12);

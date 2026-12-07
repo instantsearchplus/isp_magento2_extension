@@ -42,6 +42,8 @@ namespace Autocompleteplus\Autosuggest\Controller;
  */
 abstract class Productsbyid extends \Magento\Framework\App\Action\Action
 {
+    use ExportAuthorization;
+
     const MISSING_PARAMETER = 767;
     const STATUS_FAILURE = 'failure';
 }

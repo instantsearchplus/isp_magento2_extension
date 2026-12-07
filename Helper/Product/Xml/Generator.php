@@ -271,8 +271,6 @@ class Generator extends \Magento\Framework\App\Helper\AbstractHelper
 
     protected $_localeDate;
 
-    protected $productModel;
-
     protected $ruleCollectionFactory;
 
     protected $cache;
@@ -281,7 +279,7 @@ class Generator extends \Magento\Framework\App\Helper\AbstractHelper
 
     protected $priceCurrencyInterface;
 
-    protected $stockFactory;
+    protected $stockItemFactory;
 
     protected $categoriesLocalList;
 
@@ -415,12 +413,11 @@ class Generator extends \Magento\Framework\App\Helper\AbstractHelper
         \Magento\Catalog\Model\Product\Visibility $productVisibility,
         \Magento\Framework\App\ResourceConnection $resourceConnection,
         \Magento\Framework\Stdlib\DateTime\TimezoneInterface $_localeDate,
-        \Magento\Catalog\Model\Product $productModel,
         \Magento\CatalogRule\Model\ResourceModel\Rule\CollectionFactory  $ruleCollectionFactory,
         \Magento\Framework\App\Cache $cache,
         \Magento\Catalog\Model\Product\Attribute\Repository $productAttributeRepository,
         \Magento\Framework\Pricing\PriceCurrencyInterface $priceCurrencyInterface,
-        \Magento\CatalogInventory\Model\Stock\Item $stockFactory,
+        \Magento\CatalogInventory\Api\Data\StockItemInterfaceFactory $stockItemFactory,
         \Magento\CatalogRule\Model\ResourceModel\Rule $ruleModel,
         \Magento\Framework\EntityManager\MetadataPool $metadataPool,
         \Magento\Framework\App\ProductMetadataInterface $productMetadata,
@@ -467,7 +464,6 @@ class Generator extends \Magento\Framework\App\Helper\AbstractHelper
         $this->catalogRuleAffectedProducts = [];
         $this->catalogFutureRuleAffectedProducts = [];
         $this->resourceConnection = $resourceConnection;
-        $this->productModel = $productModel;
         $this->ruleCollectionFactory = $ruleCollectionFactory;
         $this->cache = $cache;
         $this->productAttributeRepository = $productAttributeRepository;
@@ -481,7 +477,7 @@ class Generator extends \Magento\Framework\App\Helper\AbstractHelper
             $this->_customersGroups[$custGr['value']] = $custGr['label'];
         }
 
-        $this->stockFactory = $stockFactory;
+        $this->stockItemFactory = $stockItemFactory;
         $this->categoriesLocalList = array();
         $this->scheduledUpdatesBuffer = array();
         $this->productMetadata = $productMetadata;
@@ -1980,25 +1976,7 @@ class Generator extends \Magento\Framework\App\Helper\AbstractHelper
 
         foreach ($notVisisbleProducts as $productId) {
             $batch = $updatesBulk[$productId];
-            $stockItem = $this->stockFactory->load($productId, 'product_id');
-
-            $msiAction = $this->msiAction($msiSkus, $productId, $stockItem->getTypeId());
-            if ($msiAction !== null) {
-                $batch->setAction($msiAction);
-            } elseif ($stockItem->getTypeId() == 'configurable') {
-                $product = $this->productModel->load($productId);
-                if (!$send_oos && $product->hasData('is_salable') && !boolval($product->getData('is_salable'))) {
-                    $batch->setAction('remove');
-                } else {
-                    $batch->setAction('ignore');
-                }
-            } else {
-                if (!$send_oos && (!$stockItem || count($stockItem->getData()) == 0 || !boolval($stockItem->getIsInStock()))) {
-                    $batch->setAction('remove');
-                } else {
-                    $batch->setAction('ignore');
-                }
-            }
+            $batch->setAction($this->hiddenAction($msiSkus, $productId, $send_oos)['action']);
 
             $this->makeRemoveRow($batch);
         }
@@ -2747,7 +2725,7 @@ class Generator extends \Magento\Framework\App\Helper\AbstractHelper
     {
         $scheduled = false;
         if (is_numeric($product)) {
-            $product = $this->productModel->load($product);
+            $product = $this->catalogProductFactory->create()->load($product);
         }
         $specialFromDateGmt = null;
         if ($specialFromDate != null) {
@@ -2839,27 +2817,10 @@ class Generator extends \Magento\Framework\App\Helper\AbstractHelper
             $msiSkus = $this->getMsiSkus($notVisisbleProducts);
             foreach ($notVisisbleProducts as $productId) {
 
-                $stockItem = $this->stockFactory->load($productId, 'product_id');
-                $itemType = $stockItem->getTypeId();
-                $action = $this->msiAction($msiSkus, $productId, $itemType);
-                $sku = '';
-                if ($action !== null) {
-                    $sku = $msiSkus[$productId] ?? '';
-                } elseif ($itemType == 'configurable') {
-                    $product = $this->productModel->load($productId);
-                    $sku = $product->getSku();
-                    if ($product->hasData('is_salable') && !boolval($product->getData('is_salable'))) {
-                        $action = 'remove';
-                    } else {
-                        $action = 'ignore';
-                    }
-                } else {
-                    if ((!$stockItem || count($stockItem->getData()) == 0 ||  !boolval($stockItem->getIsInStock()))) {
-                        $action = 'remove';
-                    } else {
-                        $action = 'ignore';
-                    }
-                }
+                $hidden = $this->hiddenAction($msiSkus, $productId);
+                $action = $hidden['action'];
+                $itemType = $hidden['type'];
+                $sku = $hidden['msi'] ? ($msiSkus[$productId] ?? '') : $hidden['sku'];
 
                 $productElement = $this->createChild(
                     'product', [
@@ -2938,6 +2899,68 @@ class Generator extends \Magento\Framework\App\Helper\AbstractHelper
     }
 
     /**
+     * hiddenProductAction() for a product id, with this generator's factories and MSI lookup.
+     *
+     * @param array|null $msiSkus getMsiSkus() result
+     * @param int|string $productId
+     * @param bool $sendOos keep out-of-stock and unsalable products ('ignore')
+     * @return array
+     */
+    private function hiddenAction($msiSkus, $productId, $sendOos = false)
+    {
+        return self::hiddenProductAction(
+            $this->stockItemFactory,
+            $this->catalogProductFactory,
+            $productId,
+            function ($typeId) use ($msiSkus, $productId) {
+                return $this->msiAction($msiSkus, $productId, $typeId);
+            },
+            $sendOos
+        );
+    }
+
+    /**
+     * The action for a product id the rendered collection left out: not on the store's website, or deleted.
+     *
+     * Each id gets fresh stock and product models. Magento's load() leaves a model untouched when no row
+     * is found, so one shared instance answered a deleted id with the previous product's stock and type.
+     *
+     * Static so a unit test can call it: a test cannot build this class, since its constructor needs
+     * Magento's generated factories and its destructor fails on an instance built without them.
+     *
+     * @param object $stockItemFactory creates a CatalogInventory stock item
+     * @param object $productFactory creates a catalog product
+     * @param int|string $productId
+     * @param callable $msiAction maps the stock row's type id to MSI's 'remove'/'ignore', or null
+     * @param bool $sendOos keep out-of-stock and unsalable products ('ignore')
+     * @return array{action: string, type: string|null, sku: string, msi: bool}
+     */
+    public static function hiddenProductAction($stockItemFactory, $productFactory, $productId, callable $msiAction, $sendOos)
+    {
+        $stockItem = $stockItemFactory->create()->load($productId, 'product_id');
+        $typeId = $stockItem->getTypeId();
+        $action = $msiAction($typeId);
+        if ($action !== null) {
+            return ['action' => $action, 'type' => $typeId, 'sku' => '', 'msi' => true];
+        }
+        if ($sendOos) {
+            // Kept whatever its stock, so skip the product load.
+            return ['action' => 'ignore', 'type' => $typeId, 'sku' => '', 'msi' => false];
+        }
+
+        $sku = '';
+        if ($typeId == 'configurable') {
+            $product = $productFactory->create()->load($productId);
+            $sku = (string)$product->getSku();
+            $keep = !$product->hasData('is_salable') || boolval($product->getData('is_salable'));
+        } else {
+            $keep = count($stockItem->getData()) > 0 && boolval($stockItem->getIsInStock());
+        }
+
+        return ['action' => $keep ? 'ignore' : 'remove', 'type' => $typeId, 'sku' => $sku, 'msi' => false];
+    }
+
+    /**
      * SKUs for products rendered outside the collection, read in one query. Update batches carry the
      * placeholder SKU 'ISP_NO_SKU', so the batch cannot supply it.
      *
@@ -2953,7 +2976,7 @@ class Generator extends \Magento\Framework\App\Helper\AbstractHelper
             return [];
         }
         $skus = [];
-        foreach ($this->productModel->getResource()->getProductsSku(array_values($productIds)) as $row) {
+        foreach ($this->catalogProductFactory->create()->getResource()->getProductsSku(array_values($productIds)) as $row) {
             $skus[$row['entity_id']] = $row['sku'];
         }
         return $skus;
@@ -2974,7 +2997,7 @@ class Generator extends \Magento\Framework\App\Helper\AbstractHelper
             return null;
         }
         if (!isset($msiSkus[$productId])) {
-            // Deleted product: the shared stock model may still hold the previous product's row.
+            // Deleted product: it has no SKU row.
             return 'remove';
         }
         if (in_array($typeId, ['configurable', 'bundle', 'grouped'], true)) {

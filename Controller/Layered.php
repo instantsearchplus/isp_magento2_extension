@@ -79,13 +79,7 @@ abstract class Layered extends \Magento\Framework\App\Action\Action
 
     public function isValid($uuid, $authKey)
     {
-        if ($this->apiHelper->getApiUUID() == $uuid 
-            && $this->apiHelper->getApiAuthenticationKey() == $authKey
-        ) {
-            return true;
-        }
-
-        return false;
+        return $this->apiHelper->isValidRequest($uuid, $authKey);
     }
 
     public function clearCache()

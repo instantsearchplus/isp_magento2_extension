@@ -86,6 +86,92 @@ class Api extends \Magento\Framework\App\Helper\AbstractHelper
         return $this->scopeConfig->getValue(self::API_UUID);
     }
 
+    /**
+     * Whether a request's key matches the store's Fast Simon key.
+     *
+     * An empty or missing stored key matches nothing, and a key that is not a string (an array from
+     * `authentication_key[]=`) is refused before the comparison, which would otherwise throw.
+     *
+     * @param mixed $authKey
+     * @return bool
+     */
+    public function isAuthorized($authKey): bool
+    {
+        $stored = $this->getApiAuthenticationKey();
+        if (!is_string($stored) || $stored === '' || !is_string($authKey) || $authKey === '') {
+            return false;
+        }
+
+        return hash_equals($stored, $authKey);
+    }
+
+    /**
+     * Log a refused request, by action name only: never the key it carried.
+     *
+     * @param string $action
+     * @return void
+     */
+    public function logUnauthorizedRequest($action)
+    {
+        $this->_logger->warning('Fast Simon: refused ' . $action . ' without a valid authentication key');
+    }
+
+    /**
+     * Whether a request carries both the store's uuid and its key. An empty uuid matches nothing.
+     *
+     * @param mixed $uuid
+     * @param mixed $authKey
+     * @return bool
+     */
+    public function isValidRequest($uuid, $authKey): bool
+    {
+        return is_string($uuid) && $uuid !== ''
+            && hash_equals((string)$this->getApiUUID(), $uuid)
+            && $this->isAuthorized($authKey);
+    }
+
+    /**
+     * Store the uuid and the key an install response carries, each on its own: a missing or malformed
+     * uuid and a missing or empty key are skipped, so a refused or empty response writes nothing.
+     *
+     * @param mixed $responseData the decoded `/install` response
+     * @return bool whether the response carried a well-formed uuid
+     */
+    public function applyInstallResponse($responseData): bool
+    {
+        $uuid = $responseData->uuid ?? null;
+        $authKey = $responseData->authentication_key ?? null;
+        $hasUuid = is_string($uuid) && $this->validateUUID($uuid);
+        if ($hasUuid) {
+            $this->setApiUUID($uuid);
+        }
+        if (is_string($authKey) && $authKey !== '') {
+            $this->setApiAuthenticationKey($authKey);
+        }
+
+        return $hasUuid;
+    }
+
+    /**
+     * The install request's credentials: the stored uuid and key, each only when set.
+     *
+     * @return array
+     */
+    public function installCredentials(): array
+    {
+        $credentials = [];
+        $uuid = $this->getApiUUID();
+        if (!empty($uuid)) {
+            $credentials['uuid'] = $uuid;
+        }
+        $authKey = $this->getApiAuthenticationKey();
+        if (!empty($authKey)) {
+            $credentials['key'] = $authKey;
+        }
+
+        return $credentials;
+    }
+
     public function getApiEndpoint()
     {
         return self::API_ENDPOINT_URL;
@@ -261,27 +347,6 @@ class Api extends \Magento\Framework\App\Helper\AbstractHelper
         }
 
         return false;
-    }
-
-    public function updateUUID()
-    {
-        $storeId = $this->storeManager->getStore()->getId();
-        $siteUrl = $this->scopeConfig->getValue(
-            'web/unsecure/base_url',
-            ScopeInterface::SCOPE_STORE
-        );
-
-        $this->setUrl($this->getApiEndpoint() . '/update_uuid');
-        $response = $this->buildRequest(
-            [
-            'store_id'  =>  $storeId,
-            'site_url'  =>  $siteUrl
-            ]
-        );
-        $responseData = json_decode($response->getBody());
-        if ($this->validateUUID($responseData->uuid)) {
-            $this->setApiUUID($responseData->uuid);
-        }
     }
 
     public function updateSiteGroup($newAuthKey, $newUuid)

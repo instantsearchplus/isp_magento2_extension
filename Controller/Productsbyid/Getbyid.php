@@ -21,11 +21,18 @@ class Getbyid extends \Autocompleteplus\Autosuggest\Controller\Productsbyid
      */
     protected $responseInterface;
 
+    /**
+     * @var \Autocompleteplus\Autosuggest\Helper\Api
+     */
+    protected $apiHelper;
+
     public function __construct(
         \Magento\Framework\App\Action\Context $context,
         \Magento\Framework\Controller\Result\JsonFactory $resultJsonFactory,
-        \Autocompleteplus\Autosuggest\Helper\Product\Xml\Generator $xmlGenerator
+        \Autocompleteplus\Autosuggest\Helper\Product\Xml\Generator $xmlGenerator,
+        \Autocompleteplus\Autosuggest\Helper\Api $apiHelper
     ) {
+        $this->apiHelper = $apiHelper;
         $this->resultJsonFactory = $resultJsonFactory;
         $this->xmlGenerator = $xmlGenerator;
         $this->responseInterface = $context->getResponse();
@@ -34,6 +41,10 @@ class Getbyid extends \Autocompleteplus\Autosuggest\Controller\Productsbyid
 
     public function execute()
     {
+        if ($refusal = $this->refuseUnauthorized($this->apiHelper)) {
+            return $refusal;
+        }
+
         $request = $this->getRequest();
         $storeId = $request->getParam('store', 1);
         $id = $request->getParam('id', 1);
